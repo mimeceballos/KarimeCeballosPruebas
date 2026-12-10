@@ -1,4 +1,4 @@
-package com.fca.calidad.unitcrud.servicio;
+package com.fca.calidad.unitarias.servicio;
 
 import java.util.ArrayList;
 import java.util.List;

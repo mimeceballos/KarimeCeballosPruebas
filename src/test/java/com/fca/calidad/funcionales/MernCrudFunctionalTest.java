@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openqa.selenium.By;
 import org.openqa.selenium.Keys;
+import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.chrome.ChromeDriver;
@@ -46,16 +47,19 @@ public class MernCrudFunctionalTest {
         if (driver != null) {
             try {
                 cerrarModalSiEstaAbierto();
-                for (String email : usuariosParaLimpiar) {
+            } catch (Exception ignored) {
+                // Evita enmascarar el fallo original de la prueba
+            }
+            for (String email : usuariosParaLimpiar) {
+                try {
                     if (!buscarFilasPorEmail(email).isEmpty()) {
                         eliminarUsuarioPorEmail(email);
                     }
+                } catch (Exception ignored) {
+                    // Continúa limpiando los demás usuarios de prueba
                 }
-            } catch (Exception ignored) {
-                // Evita enmascarar el fallo original de la prueba
-            } finally {
-                driver.quit();
             }
+            driver.quit();
         }
     }
 
@@ -71,24 +75,53 @@ public class MernCrudFunctionalTest {
         WebElement btnAddNew = wait.until(
                 ExpectedConditions.elementToBeClickable(By.cssSelector("button.ui.green.button")));
         btnAddNew.click();
-        wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector("div.ui.tiny.modal.visible.active")));
+        WebElement modal = wait.until(
+                ExpectedConditions.visibilityOfElementLocated(By.cssSelector("div.ui.tiny.modal.visible.active")));
+        wait.until(ExpectedConditions.elementToBeClickable(modal.findElement(By.name("name"))));
     }
 
     private WebElement abrirModalEditar(String email) {
         WebElement fila = buscarFilaPorEmail(email);
         WebElement btnEdit = fila.findElement(By.cssSelector("button.ui.blue.button"));
-        btnEdit.click();
+        wait.until(ExpectedConditions.elementToBeClickable(btnEdit)).click();
 
         WebElement editModal = wait.until(ExpectedConditions.visibilityOfElementLocated(
                 By.cssSelector("div.ui.tiny.modal.visible.active")));
         assertThat(editModal.findElement(By.cssSelector("div.header")).getText()).isEqualTo("Edit User");
-        return editModal;
+
+        // Espera a que la petición asíncrona GET /api/users/:id cargue los datos actuales en el formulario
+        wait.until(d -> {
+            try {
+                WebElement modalActual = d.findElement(By.cssSelector("div.ui.tiny.modal.visible.active"));
+                String loadedEmail = modalActual.findElement(By.name("email")).getAttribute("value");
+                String loadedName = modalActual.findElement(By.name("name")).getAttribute("value");
+                String loadedAge = modalActual.findElement(By.name("age")).getAttribute("value");
+                String loadedGender = modalActual.findElement(By.cssSelector("div[role='listbox'] div[role='alert']"))
+                        .getText();
+                return loadedEmail != null && email.equalsIgnoreCase(loadedEmail.trim())
+                        && loadedName != null && !loadedName.isBlank()
+                        && loadedAge != null && !loadedAge.isBlank()
+                        && loadedGender != null && !loadedGender.isBlank()
+                        && !"Gender".equalsIgnoreCase(loadedGender.trim());
+            } catch (StaleElementReferenceException e) {
+                return false;
+            }
+        });
+
+        return driver.findElement(By.cssSelector("div.ui.tiny.modal.visible.active"));
     }
 
     private void limpiarYEscribir(WebElement input, String texto) {
+        wait.until(ExpectedConditions.elementToBeClickable(input));
+        input.click();
         input.sendKeys(Keys.chord(Keys.CONTROL, "a"));
         input.sendKeys(Keys.BACK_SPACE);
+        String valorActual = input.getAttribute("value");
+        if (valorActual != null && !valorActual.isEmpty()) {
+            input.clear();
+        }
         input.sendKeys(texto);
+        wait.until(ExpectedConditions.attributeToBe(input, "value", texto));
     }
 
     private void llenarFormularioUsuario(String name, String email, String age, String gender) {
@@ -106,11 +139,15 @@ public class MernCrudFunctionalTest {
         }
         if (gender != null) {
             WebElement genderDropdown = modal.findElement(By.cssSelector("div[role='listbox'].ui.selection.dropdown"));
-            genderDropdown.click();
+            wait.until(ExpectedConditions.elementToBeClickable(genderDropdown)).click();
 
             WebElement option = wait.until(ExpectedConditions.elementToBeClickable(
                     By.xpath("//div[contains(@class,'menu') and contains(@class,'visible')]//div[@role='option'][.//span[text()='" + gender + "']]")));
             option.click();
+            wait.until(ExpectedConditions.invisibilityOfElementLocated(
+                    By.cssSelector("div.ui.tiny.modal.visible.active div[role='listbox'] div.menu.visible")));
+            wait.until(ExpectedConditions.textToBePresentInElementLocated(
+                    By.cssSelector("div.ui.tiny.modal.visible.active div[role='listbox'] div[role='alert']"), gender));
         }
     }
 
@@ -121,6 +158,8 @@ public class MernCrudFunctionalTest {
             closeIcons.get(0).click();
             wait.until(ExpectedConditions.invisibilityOfElementLocated(
                     By.cssSelector("div.ui.tiny.modal.visible.active")));
+            wait.until(ExpectedConditions.invisibilityOfElementLocated(
+                    By.cssSelector("div.ui.page.modals.dimmer.visible.active")));
         }
     }
 
@@ -144,27 +183,58 @@ public class MernCrudFunctionalTest {
         btnSave.click();
     }
 
+    private By filaPorTextoLocator(String texto) {
+        return By.xpath("//table[contains(@class,'table')]//tbody/tr[td[contains(text(),'" + texto + "')]]");
+    }
+
     private List<WebElement> buscarFilasPorEmail(String email) {
-        return driver.findElements(
-                By.xpath("//table[contains(@class,'table')]//tbody/tr[td[contains(text(),'" + email + "')]]"));
+        return driver.findElements(filaPorTextoLocator(email));
     }
 
     private WebElement buscarFilaPorEmail(String email) {
-        return wait.until(ExpectedConditions.visibilityOfElementLocated(
-                By.xpath("//table[contains(@class,'table')]//tbody/tr[td[contains(text(),'" + email + "')]]")));
+        return wait.until(ExpectedConditions.visibilityOfElementLocated(filaPorTextoLocator(email)));
+    }
+
+    private List<WebElement> buscarFilasPorNombre(String nombre) {
+        return driver.findElements(filaPorTextoLocator(nombre));
+    }
+
+    private WebElement buscarFilaPorNombre(String nombre) {
+        return wait.until(ExpectedConditions.visibilityOfElementLocated(filaPorTextoLocator(nombre)));
+    }
+
+    private void abrirModalEliminar(WebElement fila) {
+        WebElement btnDelete = fila.findElement(By.cssSelector("button.ui.black.button"));
+        btnDelete.click();
+        wait.until(ExpectedConditions.visibilityOfElementLocated(
+                By.cssSelector("div.ui.modal.visible.active")));
+    }
+
+    private void confirmarEliminacion() {
+        WebElement btnConfirmYes = wait.until(ExpectedConditions.elementToBeClickable(
+                By.cssSelector("div.ui.modal.visible.active button.ui.red.button")));
+        btnConfirmYes.click();
+        wait.until(ExpectedConditions.invisibilityOfElementLocated(
+                By.cssSelector("div.ui.modal.visible.active")));
+        wait.until(ExpectedConditions.invisibilityOfElementLocated(
+                By.cssSelector("div.ui.page.modals.dimmer.visible.active")));
+    }
+
+    private void cancelarEliminacion() {
+        WebElement btnCancelNo = wait.until(ExpectedConditions.elementToBeClickable(
+                By.cssSelector("div.ui.modal.visible.active button.ui.black.button")));
+        btnCancelNo.click();
+        wait.until(ExpectedConditions.invisibilityOfElementLocated(
+                By.cssSelector("div.ui.modal.visible.active")));
+        wait.until(ExpectedConditions.invisibilityOfElementLocated(
+                By.cssSelector("div.ui.page.modals.dimmer.visible.active")));
     }
 
     private void eliminarUsuarioPorEmail(String email) {
         WebElement fila = buscarFilaPorEmail(email);
-        WebElement btnDelete = fila.findElement(By.cssSelector("button.ui.black.button"));
-        btnDelete.click();
-
-        WebElement btnConfirmYes = wait.until(ExpectedConditions.elementToBeClickable(
-                By.cssSelector("div.ui.modal.visible.active button.ui.red.button")));
-        btnConfirmYes.click();
-
-        wait.until(ExpectedConditions.invisibilityOfElementLocated(
-                By.xpath("//table[contains(@class,'table')]//tbody/tr[td[contains(text(),'" + email + "')]]")));
+        abrirModalEliminar(fila);
+        confirmarEliminacion();
+        wait.until(ExpectedConditions.invisibilityOfElementLocated(filaPorTextoLocator(email)));
     }
 
     // =========================================================================
@@ -273,6 +343,32 @@ public class MernCrudFunctionalTest {
         assertThat(buscarFilasPorEmail(emailB)).hasSize(1);
     }
 
+    @Test
+    public void testEditarUsuario_CorreoInvalido_CaminoNoFeliz() {
+        String emailOriginal = generarEmailUnico("correo_invalido");
+
+        // Precondición: crear un usuario válido
+        crearUsuario("Mario Ruiz", emailOriginal, "25", "Male");
+        cerrarModalSiEstaAbierto();
+
+        // Act: abrir edición e intentar guardar un correo sin formato válido
+        WebElement editModal = abrirModalEditar(emailOriginal);
+        WebElement inputEmail = editModal.findElement(By.name("email"));
+        limpiarYEscribir(inputEmail, "correo_invalido_sin_arroba");
+        guardarEdicion();
+
+        // Assert: la validación HTML5 del campo email impide guardar y mantiene el modal abierto
+        String validationMessage = inputEmail.getAttribute("validationMessage");
+        assertThat(validationMessage).isNotBlank();
+        assertThat(editModal.isDisplayed()).isTrue();
+        assertThat(driver.findElements(
+                By.cssSelector("div.ui.tiny.modal.visible.active div.ui.green.success.message"))
+                .stream().anyMatch(WebElement::isDisplayed)).isFalse();
+
+        cerrarModalSiEstaAbierto();
+        assertThat(buscarFilasPorEmail(emailOriginal)).hasSize(1);
+    }
+
     // =========================================================================
     // 3. ENCONTRAR USUARIO (Camino feliz y Camino no feliz)
     // =========================================================================
@@ -309,7 +405,63 @@ public class MernCrudFunctionalTest {
     }
 
     // =========================================================================
-    // 4. CAMINO FELIZ COMPLETO (Crear -> Encontrar -> Editar -> Eliminar)
+    // 4. BORRAR / ELIMINAR USUARIO (Por nombre, cancelar y eliminar por email)
+    // =========================================================================
+
+    @Test
+    public void testBorrarUsuario_CaminoFeliz() {
+        String nombre = "Usuario Borrar " + System.currentTimeMillis();
+        String email = generarEmailUnico("borrar");
+
+        // Precondición: crear un usuario en la tabla
+        crearUsuario(nombre, email, "29", "Male");
+        cerrarModalSiEstaAbierto();
+
+        // Act: ubicar al usuario y confirmar la eliminación en el modal
+        WebElement fila = buscarFilaPorNombre(nombre);
+        abrirModalEliminar(fila);
+        confirmarEliminacion();
+        wait.until(ExpectedConditions.invisibilityOfElementLocated(filaPorTextoLocator(nombre)));
+
+        // Assert: el usuario ya no aparece en la tabla
+        assertThat(buscarFilasPorNombre(nombre)).isEmpty();
+    }
+
+    @Test
+    public void testBorrarUsuario_Cancelar_CaminoNoFeliz() {
+        String email = generarEmailUnico("cancelar_borrar");
+
+        // Precondición: crear un usuario en la tabla
+        crearUsuario("Usuario Conservado", email, "27", "Female");
+        cerrarModalSiEstaAbierto();
+
+        // Act: abrir confirmación de borrado y cancelar haciendo clic en "No"
+        WebElement fila = buscarFilaPorEmail(email);
+        abrirModalEliminar(fila);
+        cancelarEliminacion();
+
+        // Assert: el usuario continúa en la tabla
+        assertThat(buscarFilasPorEmail(email)).hasSize(1);
+    }
+
+    @Test
+    public void testEliminarUsuarioPorEmail() {
+        String emailAEliminar = generarEmailUnico("eliminar_email");
+
+        // Precondición: crear el usuario que se buscará y eliminará por email
+        crearUsuario("Elena Torres", emailAEliminar, "31", "Female");
+        cerrarModalSiEstaAbierto();
+        assertThat(buscarFilasPorEmail(emailAEliminar)).hasSize(1);
+
+        // Act: localizar la fila por email y eliminarla
+        eliminarUsuarioPorEmail(emailAEliminar);
+
+        // Assert: verificar que el registro con ese email desapareció de la tabla
+        assertThat(buscarFilasPorEmail(emailAEliminar)).isEmpty();
+    }
+
+    // =========================================================================
+    // 5. CAMINO FELIZ COMPLETO (Crear -> Encontrar -> Editar -> Eliminar)
     // =========================================================================
 
     @Test

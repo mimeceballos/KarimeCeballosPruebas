@@ -1,4 +1,4 @@
-package com.fca.calidad.unitcrud.servicio;
+package com.fca.calidad.integracion.servicio;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -21,6 +21,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.fca.calidad.unitarias.servicio.UsuarioServicio;
 import com.fca.calidad.unitcrud.dao.DAOUsuarioMySQL;
 import com.fca.calidad.unitcrud.modelo.Usuario;
 
@@ -58,7 +59,7 @@ public class UsuarioServicioIntegrationTest extends DBTestCase {
 
     @Override
     protected DatabaseOperation getTearDownOperation() throws Exception {
-        return DatabaseOperation.DELETE;
+        return DatabaseOperation.DELETE_ALL;
     }
 
     @BeforeEach
@@ -74,19 +75,39 @@ public class UsuarioServicioIntegrationTest extends DBTestCase {
         super.tearDown();
     }
 
+    private ITable cargarTablaDesdeXml(String nombreArchivoXml) throws Exception {
+        IDataSet expectedDataSet = new FlatXmlDataSetBuilder()
+                .build(new File("src/test/resources/" + nombreArchivoXml));
+        return expectedDataSet.getTable("Usuario");
+    }
+
+    private void assertComparacionTabla(ITable expectedTable, ITable actualTable, String... columnasIgnoradas)
+            throws Exception {
+        if (columnasIgnoradas != null && columnasIgnoradas.length > 0) {
+            Assertion.assertEqualsIgnoreCols(expectedTable, actualTable, columnasIgnoradas);
+        } else {
+            Assertion.assertEquals(expectedTable, actualTable);
+        }
+    }
+
     private void assertTablaIgualA(String nombreArchivoXml, String... columnasIgnoradas) throws Exception {
         IDatabaseConnection dbConn = getConnection();
         try {
-            IDataSet expectedDataSet = new FlatXmlDataSetBuilder()
-                    .build(new File("src/test/resources/" + nombreArchivoXml));
-            ITable expectedTable = expectedDataSet.getTable("Usuario");
+            ITable expectedTable = cargarTablaDesdeXml(nombreArchivoXml);
             ITable actualTable = dbConn.createDataSet().getTable("Usuario");
+            assertComparacionTabla(expectedTable, actualTable, columnasIgnoradas);
+        } finally {
+            dbConn.close();
+        }
+    }
 
-            if (columnasIgnoradas != null && columnasIgnoradas.length > 0) {
-                Assertion.assertEqualsIgnoreCols(expectedTable, actualTable, columnasIgnoradas);
-            } else {
-                Assertion.assertEquals(expectedTable, actualTable);
-            }
+    private void assertConsultaIgualA(String sql, String nombreArchivoXml, String... columnasIgnoradas)
+            throws Exception {
+        IDatabaseConnection dbConn = getConnection();
+        try {
+            ITable expectedTable = cargarTablaDesdeXml(nombreArchivoXml);
+            ITable actualTable = dbConn.createQueryTable("Usuario", sql);
+            assertComparacionTabla(expectedTable, actualTable, columnasIgnoradas);
         } finally {
             dbConn.close();
         }
@@ -97,10 +118,11 @@ public class UsuarioServicioIntegrationTest extends DBTestCase {
     // =========================================================================
     @Test
     public void testCaminoFelizCRUD() throws Exception {
-        // 1. CREATE: crear un nuevo usuario válido
+        // 1. CREATE: crear un nuevo usuario válido y comparar con XML
         Usuario creado = servicio.createUser("Carlos Lopez", "carlos@correo.com", "secreta123");
         assertThat(creado).isNotNull();
         assertThat(creado.getId()).isPositive();
+        assertTablaIgualA("camino_feliz_create.xml", "id");
 
         // 2. FIND: buscar al usuario creado por id y por email
         Usuario encontradoPorId = servicio.findUserById(creado.getId());
@@ -111,12 +133,13 @@ public class UsuarioServicioIntegrationTest extends DBTestCase {
         assertThat(encontradoPorEmail).isNotNull();
         assertThat(encontradoPorEmail.getNombre()).isEqualTo("Carlos Lopez");
 
-        // 3. UPDATE: actualizar nombre y contraseña del usuario
+        // 3. UPDATE: actualizar nombre y contraseña del usuario y comparar con XML
         Usuario datosActualizados = new Usuario("Carlos Editado", "carlos@correo.com", "nuevaClave123", creado.getId());
         Usuario actualizado = servicio.updateUser(datosActualizados);
         assertThat(actualizado).isNotNull();
         assertThat(actualizado.getNombre()).isEqualTo("Carlos Editado");
         assertThat(actualizado.getPassword()).isEqualTo("nuevaClave123");
+        assertTablaIgualA("camino_feliz_update.xml", "id");
 
         // 4. DELETE: eliminar el usuario creado y verificar que la BD quede como al inicio
         boolean eliminado = servicio.deleteUser(creado.getId());
@@ -177,10 +200,19 @@ public class UsuarioServicioIntegrationTest extends DBTestCase {
     @Test
     public void testFindAllUsers() throws Exception {
         List<Usuario> usuarios = servicio.findAllUsers();
+        ITable expectedTable = cargarTablaDesdeXml("find.xml");
 
-        assertThat(usuarios).hasSize(2);
-        assertThat(usuarios).extracting(Usuario::getEmail)
-                .containsExactlyInAnyOrder("uno@correo.com", "dos@correo.com");
+        assertThat(usuarios).hasSize(expectedTable.getRowCount());
+        for (int i = 0; i < expectedTable.getRowCount(); i++) {
+            assertThat(String.valueOf(usuarios.get(i).getId()))
+                    .isEqualTo(String.valueOf(expectedTable.getValue(i, "id")));
+            assertThat(usuarios.get(i).getNombre())
+                    .isEqualTo(expectedTable.getValue(i, "nombre"));
+            assertThat(usuarios.get(i).getEmail())
+                    .isEqualTo(expectedTable.getValue(i, "email"));
+            assertThat(usuarios.get(i).getPassword())
+                    .isEqualTo(expectedTable.getValue(i, "password"));
+        }
 
         assertTablaIgualA("find.xml");
     }
@@ -188,28 +220,45 @@ public class UsuarioServicioIntegrationTest extends DBTestCase {
     @Test
     public void testFindUserByEmail() throws Exception {
         Usuario encontrado = servicio.findUserByEmail("dos@correo.com");
+        ITable expectedTable = cargarTablaDesdeXml("find_by_email.xml");
+
         assertThat(encontrado).isNotNull();
-        assertThat(encontrado.getId()).isEqualTo(2);
-        assertThat(encontrado.getNombre()).isEqualTo("Usuario Dos");
+        assertThat(String.valueOf(encontrado.getId()))
+                .isEqualTo(String.valueOf(expectedTable.getValue(0, "id")));
+        assertThat(encontrado.getNombre()).isEqualTo(expectedTable.getValue(0, "nombre"));
+        assertThat(encontrado.getEmail()).isEqualTo(expectedTable.getValue(0, "email"));
+        assertThat(encontrado.getPassword()).isEqualTo(expectedTable.getValue(0, "password"));
 
         assertThat(servicio.findUserByEmail("noexiste@correo.com")).isNull();
 
+        assertConsultaIgualA(
+                "SELECT id, nombre, email, password FROM Usuario WHERE email = 'dos@correo.com'",
+                "find_by_email.xml");
         assertTablaIgualA("find.xml");
     }
 
     @Test
     public void testFindUserById() throws Exception {
         Usuario encontrado = servicio.findUserById(1);
+        ITable expectedTable = cargarTablaDesdeXml("find_by_id.xml");
+
         assertThat(encontrado).isNotNull();
-        assertThat(encontrado.getEmail()).isEqualTo("uno@correo.com");
+        assertThat(String.valueOf(encontrado.getId()))
+                .isEqualTo(String.valueOf(expectedTable.getValue(0, "id")));
+        assertThat(encontrado.getNombre()).isEqualTo(expectedTable.getValue(0, "nombre"));
+        assertThat(encontrado.getEmail()).isEqualTo(expectedTable.getValue(0, "email"));
+        assertThat(encontrado.getPassword()).isEqualTo(expectedTable.getValue(0, "password"));
 
         assertThat(servicio.findUserById(999)).isNull();
 
+        assertConsultaIgualA(
+                "SELECT id, nombre, email, password FROM Usuario WHERE id = 1",
+                "find_by_id.xml");
         assertTablaIgualA("find.xml");
     }
 
     // =========================================================================
-    // UPDATE
+    // UPDATE (Datos generales y contraseña)
     // =========================================================================
     @Test
     public void testUpdateUser_Existente() throws Exception {
@@ -227,6 +276,39 @@ public class UsuarioServicioIntegrationTest extends DBTestCase {
 
         // Verificar persistencia en BD contra update.xml
         assertTablaIgualA("update.xml");
+    }
+
+    @Test
+    public void testUpdatePassword_Existente() throws Exception {
+        // Arrange: solo se envía nueva contraseña válida (8-16 caracteres)
+        Usuario datosPassword = new Usuario(null, "uno@correo.com", "nuevaPassword99", 1);
+
+        // Act
+        Usuario actualizado = servicio.updateUser(datosPassword);
+
+        // Assert: conserva el nombre original y actualiza la contraseña en BD
+        assertThat(actualizado).isNotNull();
+        assertThat(actualizado.getId()).isEqualTo(1);
+        assertThat(actualizado.getNombre()).isEqualTo("Usuario Uno");
+        assertThat(actualizado.getPassword()).isEqualTo("nuevaPassword99");
+
+        // Verificar contra update_password.xml
+        assertTablaIgualA("update_password.xml");
+    }
+
+    @Test
+    public void testUpdatePassword_LongitudInvalida_NoActualiza() throws Exception {
+        // Arrange: contraseña menor a 8 caracteres no debe modificar la BD
+        Usuario datosInvalidos = new Usuario(null, "uno@correo.com", "123", 1);
+
+        // Act
+        Usuario resultado = servicio.updateUser(datosInvalidos);
+
+        // Assert: la contraseña permanece igual que en dataset.xml / find.xml
+        assertThat(resultado).isNotNull();
+        assertThat(resultado.getPassword()).isEqualTo("password123");
+
+        assertTablaIgualA("find.xml");
     }
 
     @Test
