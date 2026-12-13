@@ -1,4 +1,17 @@
-Prompts Utilizados para la Creación de las Pruebas
+//////// Prompts Utilizados para las pruebas en cirlce-ci
+
+Prompt: He integrado circle-ci al proyecto y ahora necesito realizar las pruebas mediante esa herramienta. Crea un paso por cada tipo de prueba con el nombre de "Ejecutando pruebas de integracion" y usando ese estilo para las funcionales y unitarias. Cada paso debe mostrar en su salida el nombre de la prueba
+    Resultado: Se realizaron modificaciones al proyecto para integrar las pruebas automatizadas con CircleCI. Se revisaron los archivos de configuración, las dependencias de Maven y las clases de pruebas unitarias e integración. Se creó un registro para mostrar el nombre de cada prueba ejecutada y se modificaron los archivos necesarios para configurar tres tipos de pruebas: unitarias, de integración y funcionales. También se actualizó el archivo config.yml para ejecutar las pruebas desde CircleCI.
+
+Prompt: Ahora habilita la pestaña "Tests" de Circle-Ci y ejecuta store_test_results en el archivo config.yml para que muestre los resultados en el tab "tests"
+    Resultado: Se modificó el archivo .circleci/config.yml para habilitar la publicación de resultados de pruebas en la pestaña Tests de CircleCI. Se agregó la instrucción store_test_results, configurada para recopilar los reportes generados por Maven en target/surefire-reports.
+
+Prompt: Verifica en el pom.xml y en los pasos que no haya nada que impida o borre los reportes antes de publicarlos. Los tres pasos corren mvn test por separado; confirma que los XML de las tres clases se acumulan en la misma carpeta y que los tres tipos aparecerán en la pestaña Tests. No cambies los nombres de los pasos existentes ni las pruebas que ejecutan.
+    Resultados: Se verificó que la configuración de Maven y CircleCI permite generar y conservar los reportes XML de los tres tipos de pruebas: unitarias, de integración y funcionales. Se confirmó que los reportes se almacenan en target/surefire-reports y que store_test_results utiliza esa carpeta para publicarlos en la pestaña Tests de CircleCI.
+
+
+
+//////// Prompts Utilizados para la Creación de las Pruebas
 
 
 Prompt: Quiero hacer un insert  a la base de datos, desde el main de App.java
