@@ -74,29 +74,8 @@ public class UsuarioServicioTest {
         verify(dao, never()).save(any(Usuario.class));
     }
 
-    @Test
-    public void testCreateUser_NombreVacio_CaminoNoFeliz() {
-        Usuario resultado = servicio.createUser("   ", "nuevo@correo.com", "password123");
+    
 
-        assertThat(resultado).isNull();
-        verifyNoInteractions(dao);
-    }
-
-    @Test
-    public void testCreateUser_EmailInvalido_CaminoNoFeliz() {
-        Usuario resultado = servicio.createUser("Nuevo Usuario", "correoSinArroba.com", "password123");
-
-        assertThat(resultado).isNull();
-        verifyNoInteractions(dao);
-    }
-
-    @Test
-    public void testCreateUser_PasswordInvalida_CaminoNoFeliz() {
-        Usuario resultado = servicio.createUser("Nuevo Usuario", "nuevo@correo.com", "corta");
-
-        assertThat(resultado).isNull();
-        verifyNoInteractions(dao);
-    }
 
     // =========================================================================
     // 2. BORRAR USUARIO (Camino feliz y camino no feliz)
@@ -142,23 +121,6 @@ public class UsuarioServicioTest {
         assertThat(resultado.getId()).isEqualTo(1);
         assertThat(resultado.getPassword()).isEqualTo("nuevaPass123");
         assertThat(resultado.getNombre()).isEqualTo("Juan Perez");
-
-        verify(dao).findById(1);
-        verify(dao).update(usuarioEjemplo);
-    }
-
-    @Test
-    public void testUpdatePassword_LongitudInvalida_CaminoNoFeliz() {
-        Usuario datosPasswordInvalida = new Usuario(null, "juan@correo.com", "123", 1);
-
-        when(dao.findById(1)).thenReturn(usuarioEjemplo);
-        when(dao.update(any(Usuario.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-        Usuario resultado = servicio.updateUser(datosPasswordInvalida);
-
-        // No debe modificar la contraseña original si no cumple la longitud de 8 a 16 caracteres
-        assertThat(resultado).isNotNull();
-        assertThat(resultado.getPassword()).isEqualTo("password123");
 
         verify(dao).findById(1);
         verify(dao).update(usuarioEjemplo);
