@@ -30,10 +30,19 @@ public class MernCrudFunctionalTest {
     @BeforeEach
     public void setUp() {
         ChromeOptions options = new ChromeOptions();
-        options.addArguments("--start-maximized");
+        boolean isHeadless = Boolean.parseBoolean(System.getProperty("headless",
+                System.getenv().getOrDefault("CI", "false")));
+        if (isHeadless) {
+            options.addArguments("--headless=new");
+            options.addArguments("--no-sandbox");
+            options.addArguments("--disable-dev-shm-usage");
+            options.addArguments("--window-size=1920,1080");
+        } else {
+            options.addArguments("--start-maximized");
+        }
 
         driver = new ChromeDriver(options);
-        wait = new WebDriverWait(driver, Duration.ofSeconds(30));
+        wait = new WebDriverWait(driver, Duration.ofSeconds(45));
         usuariosParaLimpiar = new ArrayList<>();
 
         driver.get(BASE_URL);

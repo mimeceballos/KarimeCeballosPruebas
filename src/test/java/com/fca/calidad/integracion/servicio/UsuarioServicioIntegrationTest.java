@@ -31,13 +31,21 @@ public class UsuarioServicioIntegrationTest extends DBTestCase {
     private UsuarioServicio servicio;
 
     public UsuarioServicioIntegrationTest() {
+        String url = System.getProperty("db.url",
+                System.getenv().getOrDefault("DB_URL", "jdbc:mysql://localhost:3307/calidadSoftware2026"));
+        String user = System.getProperty("db.user",
+                System.getenv().getOrDefault("DB_USER", "root"));
+        String password = System.getProperty("db.password",
+                System.getenv().getOrDefault("DB_PASSWORD", "123456"));
+        String schema = System.getProperty("db.schema",
+                System.getenv().getOrDefault("DB_SCHEMA", "calidadSoftware2026"));
+
         // Configuración de la conexión para DBTestCase (PropertiesBasedJdbcDatabaseTester)
         System.setProperty(PropertiesBasedJdbcDatabaseTester.DBUNIT_DRIVER_CLASS, "com.mysql.cj.jdbc.Driver");
-        System.setProperty(PropertiesBasedJdbcDatabaseTester.DBUNIT_CONNECTION_URL,
-                "jdbc:mysql://localhost:3307/calidadSoftware2026");
-        System.setProperty(PropertiesBasedJdbcDatabaseTester.DBUNIT_USERNAME, "root");
-        System.setProperty(PropertiesBasedJdbcDatabaseTester.DBUNIT_PASSWORD, "123456");
-        System.setProperty(PropertiesBasedJdbcDatabaseTester.DBUNIT_SCHEMA, "calidadSoftware2026");
+        System.setProperty(PropertiesBasedJdbcDatabaseTester.DBUNIT_CONNECTION_URL, url);
+        System.setProperty(PropertiesBasedJdbcDatabaseTester.DBUNIT_USERNAME, user);
+        System.setProperty(PropertiesBasedJdbcDatabaseTester.DBUNIT_PASSWORD, password);
+        System.setProperty(PropertiesBasedJdbcDatabaseTester.DBUNIT_SCHEMA, schema);
     }
 
     @Override
