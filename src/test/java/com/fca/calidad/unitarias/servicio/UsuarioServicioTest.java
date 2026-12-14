@@ -101,7 +101,7 @@ public class UsuarioServicioTest {
 
     @Test
     public void testCreateUser_CaminoFeliz() {
-        Usuario creado = servicio.createUser("Juan Perez", "juan@correo.com", "password123");
+        Usuario creado = servicio.createUser("Juan Perez", "juan@correo.com", "password12");
 
         assertThat(creado).isNotNull();
         assertThat(creado.getId()).isEqualTo(1);
