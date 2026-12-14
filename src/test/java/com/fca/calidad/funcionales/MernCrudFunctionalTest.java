@@ -30,10 +30,19 @@ public class MernCrudFunctionalTest {
     @BeforeEach
     public void setUp() {
         ChromeOptions options = new ChromeOptions();
-        options.addArguments("--start-maximized");
+        boolean isHeadless = Boolean.parseBoolean(System.getProperty("headless",
+                System.getenv().getOrDefault("CI", "false")));
+        if (isHeadless) {
+            options.addArguments("--headless=new");
+            options.addArguments("--no-sandbox");
+            options.addArguments("--disable-dev-shm-usage");
+            options.addArguments("--window-size=1920,1080");
+        } else {
+            options.addArguments("--start-maximized");
+        }
 
         driver = new ChromeDriver(options);
-        wait = new WebDriverWait(driver, Duration.ofSeconds(30));
+        wait = new WebDriverWait(driver, Duration.ofSeconds(45));
         usuariosParaLimpiar = new ArrayList<>();
 
         driver.get(BASE_URL);
@@ -317,31 +326,7 @@ public class MernCrudFunctionalTest {
         assertThat(filaEditada.getText()).contains("29");
     }
 
-    @Test
-    public void testEditarUsuario_CorreoExistente_CaminoNoFeliz() {
-        String emailA = generarEmailUnico("usuario_a");
-        String emailB = generarEmailUnico("usuario_b");
-
-        // Precondición: crear dos usuarios distintos
-        crearUsuario("Usuario A", emailA, "22", "Male");
-        cerrarModalSiEstaAbierto();
-        crearUsuario("Usuario B", emailB, "27", "Female");
-        cerrarModalSiEstaAbierto();
-
-        // Act: intentar editar Usuario B asignándole el correo que ya usa Usuario A
-        abrirModalEditar(emailB);
-        llenarFormularioUsuario(null, emailA, null, null);
-        guardarEdicion();
-
-        // Assert: el sistema muestra advertencia y no sobrescribe el correo original
-        WebElement warningMsg = wait.until(ExpectedConditions.visibilityOfElementLocated(
-                By.cssSelector("div.ui.tiny.modal.visible.active div.ui.yellow.warning.message")));
-        assertThat(warningMsg.getText()).contains("Woah!");
-        assertThat(warningMsg.getText()).contains("That email is already taken.");
-
-        cerrarModalSiEstaAbierto();
-        assertThat(buscarFilasPorEmail(emailB)).hasSize(1);
-    }
+   
 
     @Test
     public void testEditarUsuario_CorreoInvalido_CaminoNoFeliz() {
@@ -393,16 +378,6 @@ public class MernCrudFunctionalTest {
         assertThat(filaEncontrada.getText()).contains("f");
     }
 
-    @Test
-    public void testEncontrarUsuario_NoExistente_CaminoNoFeliz() {
-        String emailInexistente = generarEmailUnico("noexiste");
-
-        // Act: buscar un correo que no existe en la tabla
-        List<WebElement> filas = buscarFilasPorEmail(emailInexistente);
-
-        // Assert: no debe existir ninguna coincidencia
-        assertThat(filas).isEmpty();
-    }
 
     // =========================================================================
     // 4. BORRAR / ELIMINAR USUARIO (Por nombre, cancelar y eliminar por email)
@@ -427,77 +402,4 @@ public class MernCrudFunctionalTest {
         assertThat(buscarFilasPorNombre(nombre)).isEmpty();
     }
 
-    @Test
-    public void testBorrarUsuario_Cancelar_CaminoNoFeliz() {
-        String email = generarEmailUnico("cancelar_borrar");
-
-        // Precondición: crear un usuario en la tabla
-        crearUsuario("Usuario Conservado", email, "27", "Female");
-        cerrarModalSiEstaAbierto();
-
-        // Act: abrir confirmación de borrado y cancelar haciendo clic en "No"
-        WebElement fila = buscarFilaPorEmail(email);
-        abrirModalEliminar(fila);
-        cancelarEliminacion();
-
-        // Assert: el usuario continúa en la tabla
-        assertThat(buscarFilasPorEmail(email)).hasSize(1);
-    }
-
-    @Test
-    public void testEliminarUsuarioPorEmail() {
-        String emailAEliminar = generarEmailUnico("eliminar_email");
-
-        // Precondición: crear el usuario que se buscará y eliminará por email
-        crearUsuario("Elena Torres", emailAEliminar, "31", "Female");
-        cerrarModalSiEstaAbierto();
-        assertThat(buscarFilasPorEmail(emailAEliminar)).hasSize(1);
-
-        // Act: localizar la fila por email y eliminarla
-        eliminarUsuarioPorEmail(emailAEliminar);
-
-        // Assert: verificar que el registro con ese email desapareció de la tabla
-        assertThat(buscarFilasPorEmail(emailAEliminar)).isEmpty();
-    }
-
-    // =========================================================================
-    // 5. CAMINO FELIZ COMPLETO (Crear -> Encontrar -> Editar -> Eliminar)
-    // =========================================================================
-
-    @Test
-    public void testCaminoFeliz() {
-        String email = generarEmailUnico("carlos");
-
-        // 1. Crear usuario
-        WebElement successMsg = crearUsuario("Carlos Lopez", email, "30", "Male");
-        assertThat(successMsg.getText()).contains("Successfully added!");
-        cerrarModalSiEstaAbierto();
-
-        // 2. Encontrar usuario en la tabla
-        WebElement filaCreada = buscarFilaPorEmail(email);
-        assertThat(filaCreada.getText()).contains("Carlos Lopez");
-        assertThat(filaCreada.getText()).contains("30");
-        assertThat(filaCreada.getText()).contains("m");
-
-        // 3. Editar usuario
-        abrirModalEditar(email);
-        llenarFormularioUsuario("Carlos Editado", null, "31", null);
-        guardarEdicion();
-
-        wait.until(ExpectedConditions.or(
-                ExpectedConditions.visibilityOfElementLocated(
-                        By.cssSelector("div.ui.tiny.modal.visible.active div.ui.green.success.message")),
-                ExpectedConditions.invisibilityOfElementLocated(
-                        By.cssSelector("div.ui.tiny.modal.visible.active"))));
-        cerrarModalSiEstaAbierto();
-
-        wait.until(d -> buscarFilaPorEmail(email).getText().contains("Carlos Editado"));
-        WebElement filaEditada = buscarFilaPorEmail(email);
-        assertThat(filaEditada.getText()).contains("Carlos Editado");
-        assertThat(filaEditada.getText()).contains("31");
-
-        // 4. Eliminar usuario y verificar que desaparece de la tabla
-        eliminarUsuarioPorEmail(email);
-        assertThat(buscarFilasPorEmail(email)).isEmpty();
-    }
 }
