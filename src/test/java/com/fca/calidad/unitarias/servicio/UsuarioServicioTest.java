@@ -173,7 +173,7 @@ public class UsuarioServicioTest {
         assertThat(resultado.getId()).isEqualTo(1);
         assertThat(resultado.getPassword()).isEqualTo("nuevaPass123");
         assertThat(resultado.getNombre()).isEqualTo("Juan Perez");
-        assertThat(baseDeDatos.get(1).getPassword()).isEqualTo("nuevaPass1");
+        assertThat(baseDeDatos.get(1).getPassword()).isEqualTo("nuevaPass123");
 
         verify(dao).findById(1);
         verify(dao).update(any(Usuario.class));
